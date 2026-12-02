@@ -1,6 +1,6 @@
 # Face Cluster
 
-Pipeline modular em 4 etapas para detecção e alinhamento facial (SCRFD 2.5G ONNX), extração de embeddings (SFace ONNX), clusterização (HDBSCAN) e visualização em HTML sem duplicar imagens no disco.
+Pipeline modular e escalável organizado em **4 classes coesas** para detecção e alinhamento da face dominante (`DetectorFaces`), geração plugável de embeddings (`GeradorEmbeddings`), clusterização $O(N \log N)$ via Faiss HNSW + Chinese Whispers (`ClusterizadorFaces`) e visualização HTML paginada com **Precision**, **Recall** e avaliação automática por gabarito (`ExportadorResultado`).
 
 ## 1. Execução Rápida
 
@@ -13,44 +13,54 @@ Com Python instalado, execute no PowerShell ou Prompt de Comando:
 
 ---
 
-## 2. Configurando as Etapas e Limite de Imagens (`.env`)
+## 2. Configurando as Etapas Numéricas (`0` a `4`) no `.env`
 
-Edite o arquivo `.env` na raiz do projeto para escolher a pasta de entrada, qual etapa deseja rodar (`STEP`) e o limite opcional de imagens (`MAX_IMAGES`):
+Edite o arquivo `.env` na raiz do projeto:
 
 ```ini
-# Pasta contendo as imagens de entrada (dataset)
 INPUT_DIR=C:\Dev\celeba\input-clustering
 
-# Etapa a ser executada:
-# 1 ou detectar    = Etapa 1: Detecta e alinha as faces (salva resultados/faces.json e resultados/rostos_alinhados.npy)
-# 2 ou embedding   = Etapa 2: Gera os vetores descritores 128D (salva resultados/embeddings.npy)
-# 3 ou clusterizar = Etapa 3: Agrupa os embeddings (salva os caminhos em resultados/clusters.json)
-# 4 ou resultado   = Etapa 4: Gera e abre resultados/resultado.html no navegador
-# todas            = Executa as 4 etapas em sequência
-STEP=todas
+# Etapa: 0 = todas | 1 = detectar | 2 = embedding | 3 = clusterizar | 4 = resultado
+STEP=0
 
-# Limite máximo de imagens a ler na Etapa 1 (0 = sem limite, processa todas da pasta)
 MAX_IMAGES=0
+SIMILARITY_THRESHOLD=0.52
+EMBEDDING_MODEL=sface
+GROUND_TRUTH_FILE=./identity_CelebA.txt
 ```
 
-Você também pode passar a etapa diretamente via linha de comando:
+Você também pode informar o número da etapa diretamente via linha de comando:
 
 ```powershell
-.\.venv\Scripts\python.exe main.py detectar
-.\.venv\Scripts\python.exe main.py embedding
-.\.venv\Scripts\python.exe main.py clusterizar
-.\.venv\Scripts\python.exe main.py resultado
-.\.venv\Scripts\python.exe main.py todas
+.\.venv\Scripts\python.exe main.py 0   # Executa todas as 4 etapas
+.\.venv\Scripts\python.exe main.py 1   # DetectorFaces (faces.json + rostos_alinhados.npy)
+.\.venv\Scripts\python.exe main.py 2   # GeradorEmbeddings (embeddings.npy)
+.\.venv\Scripts\python.exe main.py 3   # ClusterizadorFaces (clusters.json)
+.\.venv\Scripts\python.exe main.py 4   # ExportadorResultado (resultado.html)
 ```
 
 ---
 
-## 3. Arquivos Leves Gerados em `resultados/`
+## 3. Como Plugar Outro Modelo de Embedding
 
-Todos os artefatos são salvos na pasta `resultados/` (ignorada pelo Git), sem copiar as fotos originais:
+A classe `GeradorEmbeddings` ([embeddings.py](embeddings.py)) descobre automaticamente a dimensão $D$ do vetor (ex.: `128D`, `256D`, `512D`) a partir do primeiro rosto alinhado (`112x112` BGR). Para adicionar um novo modelo sem precisar rodar a Etapa 1 novamente:
 
-- **`resultados/faces.json`**: metadados das imagens com exatamente 1 face válida detectada.
-- **`resultados/rostos_alinhados.npy`**: recortes `112x112x3` (`uint8`) alinhados pelos 5 pontos faciais, salvos sem perdas (*lossless*) e lidos via *memory-mapping* na Etapa 2.
-- **`resultados/embeddings.npy`**: matriz `(N, 128)` (`float32`) de vetores descritores faciais.
-- **`resultados/clusters.json`**: grupos gerados pelo HDBSCAN contendo apenas os caminhos para as imagens originais.
-- **`resultados/resultado.html`**: página leve com os clusters bem separados exibindo as fotos diretamente de seus caminhos originais (`file:///`).
+1. Crie uma classe com `nome` e `extrair(self, rosto_bgr: np.ndarray) -> np.ndarray` em `embeddings.py`:
+   ```python
+   class MeuModeloCustomizado:
+       nome = "meu_modelo"
+
+       def extrair(self, rosto_bgr: np.ndarray) -> np.ndarray:
+           ...  # retorna vetor 1D float32 de qualquer dimensão
+   ```
+2. Registre-a em `MODELOS_DISPONIVEIS` (`"meu_modelo": MeuModeloCustomizado`) e ajuste `EMBEDDING_MODEL=meu_modelo` no `.env`.
+
+---
+
+## 4. Métricas e Avaliação Visual com Gabarito (`resultado.html`)
+
+Quando `GROUND_TRUTH_FILE` aponta para um arquivo válido (como `identity_CelebA.txt`), `ExportadorResultado` calcula **Precision**, **Recall** e **F1** e realiza o encaixe global 1-para-1 colorindo cada foto:
+
+- **Borda Verde (Correta)**: foto pertencente à identidade encaixada no cluster principal, ou grupo individual cuja identidade só possui 1 foto na execução.
+- **Borda Amarela (Fragmento)**: cluster menor com $\ge 2$ fotos da mesma pessoa separado do cluster principal.
+- **Borda Vermelha (Errada)**: foto intrusa dentro de um cluster, grupo sem repetição de identidade, ou foto isolada quando havia outras fotos da mesma pessoa na execução.

@@ -1,69 +1,37 @@
 import gc
 import sys
 
-from clustering import executar_clusterizacao
+from clustering import ClusterizadorFaces
 from config import ETAPA_EXECUCAO
-from export import executar_etapa_resultado
-from faces import executar_etapa_deteccao, executar_etapa_embeddings
+from detection import DetectorFaces
+from embeddings import GeradorEmbeddings
+from export import ExportadorResultado
 
-MAPA_ETAPAS = {
-    "1": "detectar",
-    "detectar": "detectar",
-    "2": "embedding",
-    "embedding": "embedding",
-    "embeddings": "embedding",
-    "3": "clusterizar",
-    "clusterizar": "clusterizar",
-    "4": "resultado",
-    "resultado": "resultado",
-    "todas": "todas",
-    "all": "todas",
+ETAPAS = {
+    1: DetectorFaces,
+    2: GeradorEmbeddings,
+    3: ClusterizadorFaces,
+    4: ExportadorResultado,
 }
 
 
-def resolver_etapa() -> str:
-    bruta = sys.argv[1].strip().lower() if len(sys.argv) > 1 else ETAPA_EXECUCAO
-    if bruta not in MAPA_ETAPAS:
-        opcoes = "1/detectar, 2/embedding, 3/clusterizar, 4/resultado ou todas"
-        raise ValueError(f"Etapa inválida '{bruta}'. Escolha entre: {opcoes}.")
-    return MAPA_ETAPAS[bruta]
+def resolver_etapa() -> int:
+    etapa = int(sys.argv[1]) if len(sys.argv) > 1 else ETAPA_EXECUCAO
+    if etapa not in (0, *ETAPAS):
+        raise ValueError("Etapa inválida. Escolha: 0 (todas), 1, 2, 3 ou 4.")
+    return etapa
 
 
-def executar_pipeline(etapa: str) -> None:
-    if etapa == "detectar":
-        executar_etapa_deteccao()
-        return
-
-    if etapa == "embedding":
-        executar_etapa_embeddings()
-        return
-
-    if etapa == "clusterizar":
-        executar_clusterizacao()
-        return
-
-    if etapa == "resultado":
-        executar_etapa_resultado()
-        return
-
-    if not executar_etapa_deteccao():
-        return
-    gc.collect()
-
-    if not executar_etapa_embeddings():
-        return
-    gc.collect()
-
-    if not executar_clusterizacao():
-        return
-    gc.collect()
-
-    executar_etapa_resultado()
+def executar_pipeline(etapa: int) -> None:
+    sequencia = tuple(ETAPAS.values()) if etapa == 0 else (ETAPAS[etapa],)
+    for classe_etapa in sequencia:
+        if not classe_etapa().executar():
+            return
+        gc.collect()
 
 
 def main() -> None:
-    etapa = resolver_etapa()
-    executar_pipeline(etapa)
+    executar_pipeline(resolver_etapa())
 
 
 if __name__ == "__main__":

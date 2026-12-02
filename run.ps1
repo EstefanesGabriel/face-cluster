@@ -9,4 +9,4 @@ Write-Host "Verificando dependencias..." -ForegroundColor Cyan
 .\.venv\Scripts\python.exe -m pip install -q -r requirements.txt
 
 Write-Host "Iniciando Face Cluster..." -ForegroundColor Green
-.\.venv\Scripts\python.exe main.py
+.\.venv\Scripts\python.exe main.py @args

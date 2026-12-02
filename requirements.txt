@@ -1,4 +1,9 @@
 opencv-python==5.0.0.93
 numpy==2.5.4
+scipy==1.18.1
 scikit-learn==1.9.1
+faiss-cpu>=1.16.0
+chinese-whispers>=0.8.0
+uniface[cpu]>=1.2.0
+npy-append-array>=0.9.16
 python-dotenv==1.1.0
